@@ -45,12 +45,7 @@ def literal(value: Any) -> LiteralValue:
 
 
 def _converter_name(converter: Callable[[str], Any] | None) -> str | None:
-    """
-    Name a converter stably, by module and qualified name.
-
-    Never uses ``repr()``: a function's repr holds its memory address, which would change the
-    serialized Dag, and so its hash, on every parse.
-    """
+    """Name a converter by module and qualname; its repr has a memory address that would change the Dag hash."""
     if converter is None:
         return None
     target = converter if hasattr(converter, "__qualname__") else type(converter)
@@ -62,38 +57,21 @@ def _converter_name(converter: Callable[[str], Any] | None) -> str | None:
 @dataclass(frozen=True, repr=False)
 class Template(ResolveMixin, abc.ABC):
     """
-    A value that is rendered with Jinja when the task runs.
+    A value in an operator's ``template_fields`` that is rendered with Jinja when the task runs.
 
-    Put a template in a field listed in the operator's ``template_fields``. It is rendered on the
-    worker, right before ``execute``, and the result then goes through ``converter`` if one is
-    given. Rendering always produces a string first; to get another type, pass a converter, such as
-    one from :mod:`airflow.sdk.converters`. ``render_template_as_native_obj`` does not apply to
-    templates.
-
-    Subclass it to add another kind of template: implement :meth:`render`, and override
-    :meth:`describe` to show what it renders.
+    Rendering produces a string, then ``converter`` (if given) turns it into another type.
+    ``render_template_as_native_obj`` does not apply. Subclasses implement :meth:`render` and
+    should override :meth:`describe`.
     """
 
     converter: Callable[[str], Any] | None = field(default=None, kw_only=True)
 
     @abc.abstractmethod
     def render(self, context: Context, jinja_env: jinja2.Environment) -> Any:
-        """
-        Render this template and apply its converter.
-
-        :param context: The task's template context.
-        :param jinja_env: The Jinja environment to render with. Airflow passes the task's
-            sandboxed, non-native environment, so user-defined macros and filters work.
-        """
+        """Render with the task's sandboxed Jinja environment and apply the converter."""
 
     def describe(self) -> dict[str, Any]:
-        """
-        Return a JSON-safe description of this template.
-
-        Dag serialization stores this for display (the UI's template-field view and the serialized
-        Dag hash), so it must be stable across parses: no memory addresses, no unordered content.
-        Subclasses should override it to include what they render.
-        """
+        """Return a JSON-safe description for the serialized Dag; must be stable across parses."""
         cls = type(self)
         return {
             "__template__": f"{cls.__module__}.{cls.__qualname__}",
@@ -107,10 +85,7 @@ class Template(ResolveMixin, abc.ABC):
 
     def iter_references(self) -> Iterable[tuple[Operator, str]]:
         """
-        Templates hold no XCom references.
-
-        ``{{ ti.xcom_pull(...) }}`` inside a template adds no upstream dependency, the same as in a
-        plain templated string.
+        Templates hold no XCom references, so ``xcom_pull`` inside one adds no upstream.
 
         :meta private:
         """
@@ -118,10 +93,7 @@ class Template(ResolveMixin, abc.ABC):
 
     def resolve(self, context: Context) -> Any:
         """
-        Render with the Dag's sandboxed Jinja environment, or a default one when there is no Dag.
-
-        Operators render templates through :meth:`render` with the task's environment. This is the
-        fallback for code paths that only know the generic ``resolve`` protocol.
+        Render for code paths that only know the generic ``resolve`` protocol.
 
         :meta private:
         """
@@ -136,8 +108,7 @@ class Template(ResolveMixin, abc.ABC):
         return f"{type(self).__name__}({args})"
 
     def __str__(self) -> str:
-        # An operator that calls str() on its argument would otherwise keep the repr, Jinja
-        # included, and render it "successfully" to the wrong value. Fail loudly instead.
+        # Otherwise an operator calling str() on its argument would render the repr, Jinja and all.
         raise TypeError(
             f"{self!r} is only rendered in an operator's template fields and can't be used as a "
             "string before that. If an operator converts this argument with str(), pass a plain "
@@ -211,7 +182,6 @@ class FileTemplate(Template):
             raise TypeError(f"FileTemplate path must be a str, not {type(self.path).__name__}")
         if self.searchpath is not None:
             searchpath = (self.searchpath,) if isinstance(self.searchpath, str) else self.searchpath
-            # Frozen dataclass: normalize to a tuple so the template stays hashable.
             object.__setattr__(self, "searchpath", tuple(str(p) for p in searchpath))
 
     def _get_env(self, jinja_env: jinja2.Environment) -> jinja2.Environment:
@@ -246,10 +216,9 @@ class FileTemplate(Template):
 
 def iter_templates(value: Any) -> Iterator[Template]:
     """
-    Yield every :class:`Template` in *value*, looking inside plain containers only.
+    Yield every Template in *value*, walking plain containers only.
 
-    Only ``dict`` (keys and values), ``list``, ``tuple``, ``set`` and ``frozenset`` are walked;
-    other objects are never entered, so the walk can't reach an operator's Dag or other tasks.
+    Other objects are never entered, so the walk can't reach an operator's Dag or other tasks.
 
     :meta private:
     """
@@ -274,10 +243,9 @@ def find_misplaced_template(
     items: Iterable[tuple[str, Any]], template_fields: Iterable[str]
 ) -> tuple[str, Template] | None:
     """
-    Return the first ``(name, template)`` whose name is not a template field, or None.
+    Return the first ``(name, template)`` outside *template_fields*, or None.
 
-    Private names (a leading underscore) are skipped: they hold internal copies, such as the
-    operator's own record of its ``__init__`` arguments.
+    Private names are skipped: they hold internal copies such as ``_BaseOperator__init_kwargs``.
 
     :meta private:
     """
@@ -299,7 +267,7 @@ def misplaced_template_error(
     from_default_args: bool = False,
 ) -> ValueError:
     """
-    Build the parse-time error for a Template outside an operator's ``template_fields``.
+    Build the error for a Template outside ``template_fields``.
 
     :meta private:
     """

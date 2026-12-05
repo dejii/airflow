@@ -640,9 +640,7 @@ class BaseSerialization:
             data = {"input": encode_expand_input(var._input), "key": var._key}
             return cls._encode(data, type_=DAT.MAPPED_ARGUMENT)
         elif isinstance(var, Template):
-            # Mapped tasks keep their partial() and expand() arguments here. A Template is stored
-            # for display only, as its description; it goes through the dict branch so that it
-            # is encoded (and decodes back) as a plain dict, never as str() of the object.
+            # Wrapped as DAT.DICT so it decodes back; a bare dict breaks expand() deserialization.
             return cls.serialize(var.describe(), strict=strict)
         else:
             return cls.default_serialization(strict, var)
@@ -907,8 +905,7 @@ class _DependencyDetector:
         from airflow.providers.standard.sensors.external_task import ExternalTaskSensor
 
         deps = []
-        # A Template target is only known at run time, so it adds no static dependency (a templated
-        # string target still adds one, which the UI can't resolve to a Dag).
+        # A Template target is only known at run time, so it adds no static dependency.
         if isinstance(task, TriggerDagRunOperator) and not isinstance(task.trigger_dag_id, Template):
             deps.append(
                 DagDependency(

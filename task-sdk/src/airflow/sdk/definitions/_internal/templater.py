@@ -261,7 +261,7 @@ class Templater:
         if isinstance(value, ObjectStoragePath):
             return self._render_object_storage_path(value, context, jinja_env)
 
-        # Imported here: the template module imports this one.
+        # Circular import.
         from airflow.sdk.definitions.template import Template
 
         if isinstance(value, Template):
@@ -289,14 +289,7 @@ class Templater:
     def _get_template_env_for_template(
         self, jinja_env: jinja2.Environment, context: Context
     ) -> jinja2.Environment:
-        """
-        Return the environment to render a :class:`~airflow.sdk.Template` with.
-
-        Templates always render to a string and get other types only from their converter, so
-        they never use a native environment (``render_template_as_native_obj``). A native
-        environment is swapped for the Dag's sandboxed one, or, with no Dag, for a sandboxed
-        environment with the same loader, globals and filters.
-        """
+        """Templates never render natively: swap a native env for the Dag's sandboxed one, or a sandboxed copy."""
         if not isinstance(jinja_env, jinja2.nativetypes.NativeEnvironment):
             return jinja_env
         dag = context.get("dag")

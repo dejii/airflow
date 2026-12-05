@@ -115,8 +115,7 @@ def check_mapped_templates(
     """
     Raise if ``partial()`` or ``expand()`` gets a Template for an argument outside ``template_fields``.
 
-    The operator isn't built until the task runs, so this checks argument names, the only thing
-    known at parse time. Arguments that ``default_args`` would supply are checked too.
+    Checks argument names: the operator isn't built until the task runs.
     """
     from airflow.sdk.definitions.template import find_misplaced_template, misplaced_template_error
 

@@ -78,7 +78,6 @@ def serialize_template_field(template_field: Any, name: str) -> str | dict | lis
             return sorted(serialized_set, key=lambda x: (type(x).__name__, str(x)))
 
         if isinstance(obj, Template):
-            # A structured description of what will be rendered, stable across parses.
             return serialize_object(obj.describe())
 
         # Use inspect.getattr_static to bypass any custom __getattr__ / metaclass magic

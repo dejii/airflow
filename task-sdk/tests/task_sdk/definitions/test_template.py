@@ -195,7 +195,6 @@ class TestNativeRendering:
             )
         _render(op, dag)
         assert op.value == "2"
-        # Plain strings keep today's behaviour.
         assert op.values == (2 if op._should_render_native(dag) else "2")
 
     def test_native_operator_without_dag(self):

@@ -15,15 +15,9 @@
 # specific language governing permissions and limitations
 # under the License.
 """
-Converters for the rendered result of a :class:`~airflow.sdk.StringTemplate` or :class:`~airflow.sdk.FileTemplate`.
+Converters for a rendered :class:`~airflow.sdk.Template`, e.g. ``StringTemplate("{{ ds }}", converter=converters.date)``.
 
-A template always renders to a string. Pass one of these as ``converter=`` to turn that
-string into a native Python value::
-
-    StringTemplate("{{ ds }}", converter=converters.date)
-
-Any other callable that takes one string also works. These are named module-level
-functions so the serialized Dag and the UI can show them by name.
+Any callable taking one string also works.
 """
 
 from __future__ import annotations

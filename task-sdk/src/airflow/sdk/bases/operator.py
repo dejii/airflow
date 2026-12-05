@@ -590,10 +590,8 @@ class BaseOperatorMeta(abc.ABCMeta):
             if hasattr(self, "_validate_start_from_trigger_kwargs"):
                 self._validate_start_from_trigger_kwargs()
 
-            # A Template outside template_fields would reach execute() unrendered. This also runs
-            # when a mapped task is unmapped on the worker, where it catches a Template that came
-            # from default_args (partial() and expand() check their own arguments).
-            # The method may be missing: a class can use this metaclass without extending BaseOperator.
+            # Also runs on unmap, catching Templates from default_args that partial() can't see.
+            # hasattr: the metaclass can be used without BaseOperator.
             if func == self.__init__.__wrapped__ and hasattr(self, "_check_no_misplaced_templates"):  # type: ignore[misc]
                 self._check_no_misplaced_templates(default_args)
 
@@ -1539,7 +1537,7 @@ class BaseOperator(AbstractOperator, metaclass=BaseOperatorMeta):
                         f"'{name}', which is not allowed when start_from_trigger is enabled."
                     )
         if self.start_from_trigger and self.start_trigger_args:
-            # The triggerer gets these values without the operator's rendering step.
+            # The triggerer gets these unrendered.
             trigger_args = self.start_trigger_args
             for kwargs in (trigger_args.trigger_kwargs, trigger_args.next_kwargs):
                 if misplaced := find_misplaced_template((kwargs or {}).items(), ()):

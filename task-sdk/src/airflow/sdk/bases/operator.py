@@ -590,7 +590,6 @@ class BaseOperatorMeta(abc.ABCMeta):
             if hasattr(self, "_validate_start_from_trigger_kwargs"):
                 self._validate_start_from_trigger_kwargs()
 
-            # Also runs on unmap, catching Templates from default_args that partial() can't see.
             # hasattr: the metaclass can be used without BaseOperator.
             if func == self.__init__.__wrapped__ and hasattr(self, "_check_no_misplaced_templates"):  # type: ignore[misc]
                 self._check_no_misplaced_templates(default_args)
@@ -1057,7 +1056,7 @@ class BaseOperator(AbstractOperator, metaclass=BaseOperatorMeta):
             return  # Skip any custom behavior for validation and during execute.
         if key in self.__init_kwargs:
             self.__init_kwargs[key] = value
-        if self.__instantiated and key not in self.template_fields and not key.startswith("_"):
+        if self.__instantiated:
             if find_misplaced_template([(key, value)], self.template_fields):
                 raise misplaced_template_error(
                     owner=self._misplaced_template_owner(), name=key, template_fields=self.template_fields

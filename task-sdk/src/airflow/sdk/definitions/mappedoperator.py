@@ -120,7 +120,9 @@ def check_mapped_templates(
     from airflow.sdk.definitions.template import find_misplaced_template, misplaced_template_error
 
     owner = f"{op.__name__}.{func}() for task {task_id!r}"
-    if misplaced := find_misplaced_template(kwargs.items(), op.template_fields):
+    # Argument names, not attributes: an argument ``x`` may be stored as template field ``_x``.
+    templated = {*op.template_fields, *(f.lstrip("_") for f in op.template_fields)}
+    if misplaced := find_misplaced_template(kwargs.items(), templated):
         raise misplaced_template_error(
             owner=owner, name=misplaced[0], template_fields=op.template_fields, kind="argument"
         )
@@ -131,7 +133,7 @@ def check_mapped_templates(
         init = klass.__init__  # type: ignore[misc]
         param_names.update(getattr(init, "_BaseOperatorMeta__param_names", ()))
     applied = ((k, v) for k, v in default_args.items() if k in param_names and k not in kwargs)
-    if misplaced := find_misplaced_template(applied, op.template_fields):
+    if misplaced := find_misplaced_template(applied, templated):
         raise misplaced_template_error(
             owner=owner,
             name=misplaced[0],

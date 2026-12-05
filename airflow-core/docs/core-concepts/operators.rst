@@ -345,16 +345,17 @@ The available converters are ``json``, ``literal_eval``, ``date``, ``datetime``,
 so ``render_template_as_native_obj`` does not apply to them: the converter decides the type, per value.
 
 A ``FileTemplate`` path is looked up relative to the Dag's folder and then the Dag's
-``template_searchpath``; pass ``searchpath`` to look somewhere else. Any file can be used, whatever its
+``template_searchpath``; pass ``searchpath`` to look there instead. Any file can be used, whatever its
 suffix, so ``template_ext`` doesn't apply. Unlike a string ending in a ``template_ext`` suffix, which is
 read when the Dag is parsed, a ``FileTemplate`` is read on the worker when the task runs. The serialized Dag
 and the UI show its path, not the file's contents, and editing the file doesn't create a new Dag version.
 
-Templates are only rendered in an operator's ``template_fields``. A template found anywhere else in an
-operator's arguments (directly, or inside a list, dict, tuple or set) raises an error when the Dag is
-parsed, because it would otherwise reach ``execute`` unrendered. A template can't be turned into a string
-before it's rendered either: ``str()`` on one raises ``TypeError``, so an operator that converts its
-argument with ``str()`` in ``__init__`` needs a plain templated string. Templates are not supported in
+Templates are only rendered in an operator's ``template_fields``. A template passed to any other argument,
+directly or inside a list, dict, tuple or set, raises an error when the Dag is parsed, because it would
+otherwise reach ``execute`` unrendered. Other objects are not searched, so this check is best-effort.
+A template can't be turned into a string before it's rendered either: ``str()`` on one raises
+``TypeError``, so an operator that converts its argument with ``str()`` in ``__init__`` needs a plain
+templated string. Templates are not supported in
 ``start_trigger_args`` when ``start_from_trigger`` is enabled.
 
 The serialized Dag and the UI show a template by its source (or path) and the converter's name, so a

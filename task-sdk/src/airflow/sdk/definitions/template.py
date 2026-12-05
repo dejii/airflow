@@ -17,6 +17,8 @@
 from __future__ import annotations
 
 import abc
+import dataclasses
+import os
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -60,11 +62,15 @@ class Template(ResolveMixin, abc.ABC):
     A value in an operator's ``template_fields`` that is rendered with Jinja when the task runs.
 
     Rendering produces a string, then ``converter`` (if given) turns it into another type.
-    ``render_template_as_native_obj`` does not apply. Subclasses implement :meth:`render` and
-    should override :meth:`describe`.
+    ``render_template_as_native_obj`` does not apply. Subclasses implement :meth:`render`; their
+    dataclass fields must be JSON-safe for the default :meth:`describe`.
     """
 
     converter: Callable[[str], Any] | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        if self.converter is not None and not callable(self.converter):
+            raise TypeError(f"converter must be callable, not {type(self.converter).__name__}")
 
     @abc.abstractmethod
     def render(self, context: Context, jinja_env: jinja2.Environment) -> Any:
@@ -73,8 +79,10 @@ class Template(ResolveMixin, abc.ABC):
     def describe(self) -> dict[str, Any]:
         """Return a JSON-safe description for the serialized Dag; must be stable across parses."""
         cls = type(self)
+        fields = {f.name: getattr(self, f.name) for f in dataclasses.fields(self) if f.name != "converter"}
         return {
             "__template__": f"{cls.__module__}.{cls.__qualname__}",
+            **fields,
             "converter": _converter_name(self.converter),
         }
 
@@ -138,6 +146,7 @@ class StringTemplate(Template):
     source: str
 
     def __post_init__(self) -> None:
+        super().__post_init__()
         if not isinstance(self.source, str):
             raise TypeError(f"StringTemplate source must be a str, not {type(self.source).__name__}")
 
@@ -178,11 +187,15 @@ class FileTemplate(Template):
     searchpath: Sequence[str] | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
-        if not isinstance(self.path, str):
+        super().__post_init__()
+        if not isinstance(self.path, (str, os.PathLike)):
             raise TypeError(f"FileTemplate path must be a str, not {type(self.path).__name__}")
+        object.__setattr__(self, "path", os.fspath(self.path))
         if self.searchpath is not None:
-            searchpath = (self.searchpath,) if isinstance(self.searchpath, str) else self.searchpath
-            object.__setattr__(self, "searchpath", tuple(str(p) for p in searchpath))
+            searchpath = self.searchpath
+            if isinstance(searchpath, (str, os.PathLike)):
+                searchpath = (searchpath,)
+            object.__setattr__(self, "searchpath", tuple(os.fspath(p) for p in searchpath))
 
     def _get_env(self, jinja_env: jinja2.Environment) -> jinja2.Environment:
         if self.searchpath is None:
@@ -253,7 +266,7 @@ def find_misplaced_template(
     for name, value in items:
         if name.startswith("_") or name in templated:
             continue
-        for template in iter_templates(value):
+        if (template := next(iter_templates(value), None)) is not None:
             return name, template
     return None
 

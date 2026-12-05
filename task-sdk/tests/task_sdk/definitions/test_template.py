@@ -149,6 +149,10 @@ class TestStringTemplate:
         assert Templater().render_template(StringTemplate("{{ x }}"), {"x": 1}) == "1"
         assert StringTemplate("{{ x }}", converter=converters.int).resolve({"x": 1}) == 1  # type: ignore[arg-type]
 
+    def test_converter_must_be_callable(self):
+        with pytest.raises(TypeError, match="converter must be callable"):
+            StringTemplate("x", converter="date")  # type: ignore[arg-type]
+
     def test_source_must_be_str(self):
         with pytest.raises(TypeError, match="source must be a str"):
             StringTemplate(1)  # type: ignore[arg-type]
@@ -211,8 +215,11 @@ class TestNativeRendering:
             "d", schedule=None, render_template_as_native_obj=True, user_defined_macros={"two": lambda: 2}
         ) as dag:
             op = TemplatedOperator(task_id="t", value=StringTemplate("{{ two() + 1 }}"))
+            unsafe = TemplatedOperator(task_id="u", value=StringTemplate("{{ ''.__class__.__mro__ }}"))
         _render(op, dag)
         assert op.value == "3"
+        with pytest.raises(jinja2.exceptions.SecurityError):
+            _render(unsafe, dag)
 
     def test_notifier(self):
         class Notifier(BaseNotifier):
@@ -270,6 +277,8 @@ class TestFileTemplate:
         _render(op, dag, params={"n": 1})
         assert op.value == "select 1 -- 2026-12-05"
         assert FileTemplate("x", searchpath=str(dag_folder)).searchpath == (str(dag_folder),)
+        assert FileTemplate("x", searchpath=dag_folder).searchpath == (str(dag_folder),)
+        assert FileTemplate(dag_folder / "x").path == str(dag_folder / "x")
 
     def test_own_searchpath_without_dag(self, dag_folder):
         template = FileTemplate("data.json", searchpath=[str(dag_folder)], converter=converters.json)
@@ -304,13 +313,15 @@ class TestCustomTemplate:
                 return self._convert(jinja_env.from_string(self.source).render(**context).upper())
 
         with DAG("d", schedule=None) as dag:
-            op = TemplatedOperator(task_id="t", value=Upper("{{ ds }}"))
+            op = TemplatedOperator(task_id="t", value=Upper("day {{ ds }}"))
         _render(op, dag)
-        assert op.value == "2026-12-05"
+        assert op.value == "DAY 2026-12-05"
         assert Upper("x").describe() == {
             "__template__": f"{__name__}.{Upper.__qualname__}",
+            "source": "x",
             "converter": None,
         }
+        assert repr(Upper("a")) != repr(Upper("b"))
 
     def test_template_is_abstract(self):
         with pytest.raises(TypeError):
@@ -383,6 +394,22 @@ class TestMisplacedTemplate:
         with DAG("d", schedule=None):
             with pytest.raises(ValueError, match=r"expand_kwargs\(\) for task 't': argument 'other'"):
                 TemplatedOperator.partial(task_id="t").expand_kwargs([{"other": StringTemplate("x")}])
+
+    def test_mapped_private_template_field(self):
+        """An argument ``x`` stored as template field ``_x`` is templated."""
+
+        class PrivateFieldOperator(BaseOperator):
+            template_fields = ("_path",)
+
+            def __init__(self, *, path=None, **kwargs):
+                super().__init__(**kwargs)
+                self._path = path
+
+        with DAG("d", schedule=None):
+            PrivateFieldOperator(task_id="t", path=StringTemplate("{{ ds }}"))
+            PrivateFieldOperator.partial(task_id="u", path=StringTemplate("{{ ds }}")).expand(
+                task_display_name=["a"]
+            )
 
     def test_mapped_template_fields_are_fine(self):
         with DAG("d", schedule=None):

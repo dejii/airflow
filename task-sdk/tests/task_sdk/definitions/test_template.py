@@ -74,14 +74,12 @@ class TestConverters:
         [
             (converters.json, '{"a": [1, 2]}', {"a": [1, 2]}),
             (converters.literal_eval, "[1, 'x', None]", [1, "x", None]),
-            (converters.date, "2026-12-05", datetime.date(2026, 12, 5)),
+            (converters.isodate, "2026-12-05", datetime.date(2026, 12, 5)),
             (
-                converters.datetime,
+                converters.isodatetime,
                 "2026-12-05T01:02:03+00:00",
                 datetime.datetime(2026, 12, 5, 1, 2, 3, tzinfo=datetime.UTC),
             ),
-            (converters.int, "42", 42),
-            (converters.float, "1.5", 1.5),
             (converters.bool, "True", True),
             (converters.bool, " no ", False),
             (converters.bool, "0", False),
@@ -95,8 +93,8 @@ class TestConverters:
             converters.bool("maybe")
 
     def test_names_are_stable(self):
-        assert StringTemplate("x", converter=converters.date).describe()["converter"] == (
-            "airflow.sdk.converters.date"
+        assert StringTemplate("x", converter=converters.isodate).describe()["converter"] == (
+            "airflow.sdk.converters.isodate"
         )
 
 
@@ -107,7 +105,7 @@ class TestStringTemplate:
                 task_id="t",
                 value={
                     "plain": StringTemplate("{{ ds }}"),
-                    "day": StringTemplate("{{ ds }}", converter=converters.date),
+                    "day": StringTemplate("{{ ds }}", converter=converters.isodate),
                     "limits": StringTemplate('{"max": {{ params.n }}}', converter=converters.json),
                 },
             )
@@ -124,7 +122,7 @@ class TestStringTemplate:
                 task_id="t",
                 value=[
                     StringTemplate("{{ ds }}"),
-                    (StringTemplate("{{ 1 + 1 }}", converter=converters.int),),
+                    (StringTemplate("{{ 1 + 1 }}", converter=int),),
                 ],
                 values={"k": {StringTemplate("{{ ds }}")}},
             )
@@ -147,7 +145,7 @@ class TestStringTemplate:
 
     def test_without_dag(self):
         assert Templater().render_template(StringTemplate("{{ x }}"), {"x": 1}) == "1"
-        assert StringTemplate("{{ x }}", converter=converters.int).resolve({"x": 1}) == 1  # type: ignore[arg-type]
+        assert StringTemplate("{{ x }}", converter=int).resolve({"x": 1}) == 1  # type: ignore[arg-type]
 
     def test_converter_must_be_callable(self):
         with pytest.raises(TypeError, match="converter must be callable"):

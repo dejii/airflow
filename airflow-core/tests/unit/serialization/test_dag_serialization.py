@@ -5596,7 +5596,7 @@ def _template_dag(dag_id: str = "templates") -> DAG:
         BashOperator(
             task_id="plain",
             bash_command=FileTemplate("scripts/run.sh", converter=lambda s: s.strip()),  # type: ignore[arg-type]
-            env={"DAY": StringTemplate("{{ ds }}", converter=converters.date)},  # type: ignore[dict-item]
+            env={"DAY": StringTemplate("{{ ds }}", converter=converters.isodate)},  # type: ignore[dict-item]
         )
         BashOperator.partial(task_id="mapped", cwd=StringTemplate("/tmp/{{ ds }}")).expand(
             bash_command=[StringTemplate("echo {{ ds }}", converter=lambda s: s), "echo static"]
@@ -5633,7 +5633,7 @@ class TestTemplateSerialization:
         assert task["env"] == {
             "DAY": {
                 "__template__": "string",
-                "converter": "airflow.sdk.converters.date",
+                "converter": "airflow.sdk.converters.isodate",
                 "source": "{{ ds }}",
             }
         }

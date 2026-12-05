@@ -710,12 +710,12 @@ def test_serialize_template_field_template_uses_description():
     from airflow.sdk import FileTemplate, StringTemplate, converters
 
     value = {
-        "a": StringTemplate("{{ ds }}", converter=converters.date),
+        "a": StringTemplate("{{ ds }}", converter=converters.isodate),
         "b": [FileTemplate("q.sql", searchpath=["/sql"], converter=lambda s: s)],
     }
     result = serialize_template_field(value, "op_kwargs")
     assert result == {
-        "a": {"__template__": "string", "converter": "airflow.sdk.converters.date", "source": "{{ ds }}"},
+        "a": {"__template__": "string", "converter": "airflow.sdk.converters.isodate", "source": "{{ ds }}"},
         "b": [
             {
                 "__template__": "file",

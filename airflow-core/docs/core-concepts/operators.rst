@@ -332,7 +332,7 @@ such as one from :mod:`airflow.sdk.converters`:
         python_callable=build_report,
         op_kwargs={
             # datetime.date(2026, 12, 5), not the string "2026-12-05"
-            "day": StringTemplate("{{ ds }}", converter=converters.date),
+            "day": StringTemplate("{{ ds }}", converter=converters.isodate),
             # a real dict
             "limits": StringTemplate('{"max": {{ params.max_rows }}}', converter=converters.json),
             # sql/report.sql, loaded and rendered when the task runs
@@ -340,8 +340,8 @@ such as one from :mod:`airflow.sdk.converters`:
         },
     )
 
-The available converters are ``json``, ``literal_eval``, ``date``, ``datetime``, ``int``, ``float`` and
-``bool``; any other callable that takes a string also works. Templates always render to a string first,
+The available converters are ``json``, ``literal_eval``, ``isodate``, ``isodatetime`` and a strict ``bool``;
+any other callable that takes a string also works, including builtins such as ``int`` and ``float``. Templates always render to a string first,
 so ``render_template_as_native_obj`` does not apply to them: the converter decides the type, per value.
 
 A ``FileTemplate`` path is looked up relative to the Dag's folder and then the Dag's

@@ -407,13 +407,13 @@ def test_mapped_render_nested_template_fields(create_runtime_ti, mock_supervisor
     ],
 )
 def test_mapped_render_templates_per_map_index(map_index, expected, create_runtime_ti, mock_supervisor_comms):
-    from airflow.sdk import StringTemplate, converters, literal
+    from airflow.sdk import StringTemplate, literal
 
     with DAG("test_dag"):
         mapped = MockOperator.partial(task_id="t", arg2=StringTemplate("{{ ti.task_id }}")).expand(
             arg1=[
                 StringTemplate("echo {{ ti.task_id }}"),
-                StringTemplate("{{ 3 + 4 }}", converter=converters.int),
+                StringTemplate("{{ 3 + 4 }}", converter=int),
                 literal("{{ ti.task_id }}"),
             ]
         )

@@ -135,7 +135,7 @@ class StringTemplate(Template):
         PythonOperator(
             task_id="p",
             python_callable=f,
-            op_kwargs={"day": StringTemplate("{{ ds }}", converter=converters.date)},
+            op_kwargs={"day": StringTemplate("{{ ds }}", converter=converters.isodate)},
         )
 
     :param source: The template source.

@@ -2200,7 +2200,7 @@ def test_basic_templated_dag(mocked_parse, make_ti_context, mock_supervisor_comm
         ),
         pytest.param(
             {
-                "day": StringTemplate("{{ logical_date.year }}", converter=converters.int),
+                "day": StringTemplate("{{ logical_date.year }}", converter=int),
                 "nested": {"k": [StringTemplate("{{ 1 + 1 }}")]},
             },
             {"day": 2024, "nested": {"k": ["2"]}},
@@ -8146,8 +8146,8 @@ def test_stats_tags_with_standalone_and_key_value_tags(create_runtime_ti):
 
 def test_serialize_template_field_shows_unrendered_template():
     """A Template that was never rendered (e.g. the task failed first) is stored by its description."""
-    value = {"a": StringTemplate("{{ ds }}", converter=converters.date), "b": FileTemplate("q.sql")}
+    value = {"a": StringTemplate("{{ ds }}", converter=converters.isodate), "b": FileTemplate("q.sql")}
     assert _serialize_template_field(value, "field") == {
-        "a": {"__template__": "string", "converter": "airflow.sdk.converters.date", "source": "{{ ds }}"},
+        "a": {"__template__": "string", "converter": "airflow.sdk.converters.isodate", "source": "{{ ds }}"},
         "b": {"__template__": "file", "converter": None, "path": "q.sql", "searchpath": None},
     }

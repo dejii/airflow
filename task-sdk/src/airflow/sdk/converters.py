@@ -15,9 +15,9 @@
 # specific language governing permissions and limitations
 # under the License.
 """
-Converters for a rendered :class:`~airflow.sdk.Template`, e.g. ``StringTemplate("{{ ds }}", converter=converters.date)``.
+Converters for a rendered :class:`~airflow.sdk.Template`, e.g. ``StringTemplate("{{ ds }}", converter=converters.isodate)``.
 
-Any callable taking one string also works.
+Any callable taking one string also works, including builtins such as ``int`` and ``float``.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ import datetime as _dt
 import json as _json
 from typing import Any
 
-__all__ = ["bool", "date", "datetime", "float", "int", "json", "literal_eval"]
+__all__ = ["bool", "isodate", "isodatetime", "json", "literal_eval"]
 
 _TRUE = frozenset({"true", "yes", "on", "1"})
 _FALSE = frozenset({"false", "no", "off", "0"})
@@ -44,24 +44,14 @@ def literal_eval(value: str) -> Any:
     return ast.literal_eval(value)
 
 
-def date(value: str) -> _dt.date:
+def isodate(value: str) -> _dt.date:
     """Parse the rendered string as an ISO 8601 date, such as ``2026-12-05``."""
     return _dt.date.fromisoformat(value.strip())
 
 
-def datetime(value: str) -> _dt.datetime:
+def isodatetime(value: str) -> _dt.datetime:
     """Parse the rendered string as an ISO 8601 datetime, such as ``2026-12-05T00:00:00+00:00``."""
     return _dt.datetime.fromisoformat(value.strip())
-
-
-def int(value: str) -> builtins.int:
-    """Parse the rendered string as an integer."""
-    return builtins.int(value)
-
-
-def float(value: str) -> builtins.float:
-    """Parse the rendered string as a float."""
-    return builtins.float(value)
 
 
 def bool(value: str) -> builtins.bool:

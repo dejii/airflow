@@ -3578,3 +3578,25 @@ def test_build_diff_bound_caps_records_not_repeats(max_changes, expected_counts,
     counts = {change["path"]: change["occurrence_count"] for change in result["changes"]}
     assert counts == expected_counts
     assert result["truncated"] is truncated
+
+
+@pytest.mark.parametrize("mapped", [False, True])
+def test_build_diff_reports_string_to_template_change(mapped):
+    from airflow.sdk import StringTemplate
+
+    payloads = []
+    for command in ("echo {{ ds }}", StringTemplate("echo {{ ds }}")):
+        with DAG("template_diff", schedule=None) as dag:
+            if mapped:
+                BashOperator.partial(task_id="extract", env={"A": command}).expand(bash_command=["x"])
+            else:
+                BashOperator(task_id="extract", bash_command="x", env={"A": command})
+        payloads.append(_serialize_dag(dag))
+
+    result = build_serialized_dag_diff(base_data=payloads[0], target_data=payloads[1], include_values=True)
+
+    assert len(result["changes"]) == 1
+    change = result["changes"][0]
+    prefix = "/dag/tasks/extract/partial_kwargs" if mapped else "/dag/tasks/extract"
+    assert change["path"] == f"{prefix}/custom_fields"
+    assert change["before_digest"] != change["after_digest"]

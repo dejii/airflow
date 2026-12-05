@@ -63,8 +63,13 @@ from airflow.sdk.definitions._internal.node import validate_key
 from airflow.sdk.definitions._internal.setup_teardown import SetupTeardownContext
 from airflow.sdk.definitions._internal.types import NOTSET, validate_instance_args
 from airflow.sdk.definitions.edges import EdgeModifier
-from airflow.sdk.definitions.mappedoperator import OperatorPartial, validate_mapping_kwargs
+from airflow.sdk.definitions.mappedoperator import (
+    OperatorPartial,
+    check_mapped_templates,
+    validate_mapping_kwargs,
+)
 from airflow.sdk.definitions.param import ParamsDict
+from airflow.sdk.definitions.template import find_misplaced_template, iter_templates, misplaced_template_error
 from airflow.sdk.exceptions import RemovedInAirflow4Warning
 
 # Databases do not support arbitrary precision integers, so we need to limit the range of priority weights.
@@ -374,6 +379,8 @@ else:
             task_default_args=kwargs.pop("default_args", None),
         )
 
+        check_mapped_templates(operator_class, "partial", task_id, kwargs, dag_default_args)
+
         # Create partial_kwargs from args and kwargs
         partial_kwargs: dict[str, Any] = {
             "task_id": task_id,
@@ -582,6 +589,13 @@ class BaseOperatorMeta(abc.ABCMeta):
             # Make sure method exists as class can depend on metaclass without extending the BaseOperator.
             if hasattr(self, "_validate_start_from_trigger_kwargs"):
                 self._validate_start_from_trigger_kwargs()
+
+            # A Template outside template_fields would reach execute() unrendered. This also runs
+            # when a mapped task is unmapped on the worker, where it catches a Template that came
+            # from default_args (partial() and expand() check their own arguments).
+            # The method may be missing: a class can use this metaclass without extending BaseOperator.
+            if func == self.__init__.__wrapped__ and hasattr(self, "_check_no_misplaced_templates"):  # type: ignore[misc]
+                self._check_no_misplaced_templates(default_args)
 
             # Set upstream task defined by XComArgs passed to template fields of the operator.
             # BUT: only do this _ONCE_, not once for each class in the hierarchy
@@ -1045,6 +1059,11 @@ class BaseOperator(AbstractOperator, metaclass=BaseOperatorMeta):
             return  # Skip any custom behavior for validation and during execute.
         if key in self.__init_kwargs:
             self.__init_kwargs[key] = value
+        if self.__instantiated and key not in self.template_fields and not key.startswith("_"):
+            if find_misplaced_template([(key, value)], self.template_fields):
+                raise misplaced_template_error(
+                    owner=self._misplaced_template_owner(), name=key, template_fields=self.template_fields
+                )
         if self.__instantiated and key in self.template_fields:
             # Resolve upstreams set by assigning an XComArg after initializing
             # an operator, example:
@@ -1456,6 +1475,25 @@ class BaseOperator(AbstractOperator, metaclass=BaseOperatorMeta):
         """Return True if the Operator has been assigned to a Dag."""
         return self._dag is not None
 
+    def _misplaced_template_owner(self) -> str:
+        return f"{type(self).__name__} {self.task_id!r}"
+
+    def _check_no_misplaced_templates(self, default_args: Mapping[str, Any] | None) -> None:
+        """Raise if a Template is held by an attribute that is not in ``template_fields``."""
+        misplaced = find_misplaced_template(vars(self).items(), self.template_fields)
+        if misplaced is None:
+            return
+        name, template = misplaced
+        from_default_args = any(
+            found is template for value in (default_args or {}).values() for found in iter_templates(value)
+        )
+        raise misplaced_template_error(
+            owner=self._misplaced_template_owner(),
+            name=name,
+            template_fields=self.template_fields,
+            from_default_args=from_default_args,
+        )
+
     def _set_xcomargs_dependencies(self) -> None:
         from airflow.sdk.definitions.xcom_arg import XComArg
 
@@ -1499,6 +1537,16 @@ class BaseOperator(AbstractOperator, metaclass=BaseOperatorMeta):
                     raise ValueError(
                         f"{self.__class__.__name__} with task_id '{self.task_id}' has a callable in trigger kwargs named "
                         f"'{name}', which is not allowed when start_from_trigger is enabled."
+                    )
+        if self.start_from_trigger and self.start_trigger_args:
+            # The triggerer gets these values without the operator's rendering step.
+            trigger_args = self.start_trigger_args
+            for kwargs in (trigger_args.trigger_kwargs, trigger_args.next_kwargs):
+                if misplaced := find_misplaced_template((kwargs or {}).items(), ()):
+                    raise ValueError(
+                        f"{self.__class__.__name__} with task_id '{self.task_id}' has a Template in "
+                        f"start_trigger_args ({misplaced[0]!r}), which is not supported when "
+                        "start_from_trigger is enabled. Pass a plain templated string instead."
                     )
 
     def on_kill(self) -> None:

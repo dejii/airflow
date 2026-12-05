@@ -5584,3 +5584,90 @@ class TestFillConfigDefaults:
         DagSerialization.fill_config_defaults(data)
 
         assert data == {"__version": 3}
+
+
+def _template_dag(dag_id: str = "templates") -> DAG:
+    """A Dag with Templates in plain, partial() and expand() arguments, and a lambda converter."""
+    from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
+    from airflow.providers.standard.sensors.external_task import ExternalTaskSensor
+    from airflow.sdk import FileTemplate, StringTemplate, converters
+
+    with DAG(dag_id, schedule=None, start_date=datetime(2026, 1, 1)) as dag:
+        BashOperator(
+            task_id="plain",
+            bash_command=FileTemplate("scripts/run.sh", converter=lambda s: s.strip()),  # type: ignore[arg-type]
+            env={"DAY": StringTemplate("{{ ds }}", converter=converters.date)},  # type: ignore[dict-item]
+        )
+        BashOperator.partial(task_id="mapped", cwd=StringTemplate("/tmp/{{ ds }}")).expand(
+            bash_command=[StringTemplate("echo {{ ds }}", converter=lambda s: s), "echo static"]
+        )
+        TriggerDagRunOperator(
+            task_id="trigger",
+            trigger_dag_id=StringTemplate("{{ params.target }}"),  # type: ignore[arg-type]
+        )
+        TriggerDagRunOperator.partial(
+            task_id="trigger_mapped", trigger_dag_id=StringTemplate("{{ params.target }}")
+        ).expand(trigger_run_id=["a", "b"])
+        ExternalTaskSensor(
+            task_id="sensor",
+            external_dag_id=StringTemplate("{{ params.upstream }}"),  # type: ignore[arg-type]
+        )
+        ExternalTaskSensor.partial(
+            task_id="sensor_mapped", external_dag_id=StringTemplate("{{ params.upstream }}")
+        ).expand(external_task_id=["a", "b"])
+    return dag
+
+
+class TestTemplateSerialization:
+    """StringTemplate / FileTemplate in serialized Dags (AIP-80)."""
+
+    def test_plain_operator_stores_description(self):
+        serialized = DagSerialization.to_dict(_template_dag())
+        task = next(t["__var"] for t in serialized["dag"]["tasks"] if t["__var"]["task_id"] == "plain")
+        assert task["bash_command"] == {
+            "__template__": "file",
+            "converter": f"{__name__}._template_dag.<locals>.<lambda>",
+            "path": "scripts/run.sh",
+            "searchpath": None,
+        }
+        assert task["env"] == {
+            "DAY": {
+                "__template__": "string",
+                "converter": "airflow.sdk.converters.date",
+                "source": "{{ ds }}",
+            }
+        }
+
+    def test_mapped_operator_round_trip(self):
+        """partial() and expand() Templates survive to_dict -> json -> from_dict as plain dicts."""
+        payload = json.loads(json.dumps(DagSerialization.to_dict(_template_dag())))
+        DagSerialization.validate_schema(payload)
+        mapped = DagSerialization.from_dict(payload).task_dict["mapped"]
+
+        assert mapped.partial_kwargs["cwd"] == {
+            "__template__": "string",
+            "source": "/tmp/{{ ds }}",
+            "converter": None,
+        }
+        assert mapped._get_specified_expand_input().value == {
+            "bash_command": [
+                {
+                    "__template__": "string",
+                    "source": "echo {{ ds }}",
+                    "converter": f"{__name__}._template_dag.<locals>.<lambda>",
+                },
+                "echo static",
+            ]
+        }
+
+    def test_serialized_dag_is_stable_across_parses(self):
+        """Converters are named, never shown by address, so each parse gives the same Dag hash."""
+        first, second = (
+            json.dumps(DagSerialization.to_dict(_template_dag()), sort_keys=True) for _ in range(2)
+        )
+        assert "0x" not in first
+        assert first == second
+
+    def test_template_targets_add_no_dag_dependency(self):
+        serialized = DagSerialization.to_dict(_template_dag())
+        assert serialized["dag"]["dag_dependencies"] == []

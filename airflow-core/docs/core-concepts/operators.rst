@@ -311,6 +311,60 @@ Alternatively, Jinja can also be instructed to render a native Python object. Th
     callable template field, or add explicit quoting if the task needs the value to stay a string.
 
 
+.. _concepts:explicit-templates:
+
+Explicit templates
+^^^^^^^^^^^^^^^^^^
+
+.. versionadded:: 3.5.0
+
+Instead of relying on ``{{`` or a file suffix, a template field can be given an explicit template object.
+:class:`~airflow.sdk.StringTemplate` renders a string, and :class:`~airflow.sdk.FileTemplate` loads a file
+and renders it. Each takes an optional ``converter`` that turns the rendered string into another type,
+such as one from :mod:`airflow.sdk.converters`:
+
+.. code-block:: python
+
+    from airflow.sdk import FileTemplate, StringTemplate, converters
+
+    PythonOperator(
+        task_id="build_report",
+        python_callable=build_report,
+        op_kwargs={
+            # datetime.date(2026, 12, 5), not the string "2026-12-05"
+            "day": StringTemplate("{{ ds }}", converter=converters.date),
+            # a real dict
+            "limits": StringTemplate('{"max": {{ params.max_rows }}}', converter=converters.json),
+            # sql/report.sql, loaded and rendered when the task runs
+            "query": FileTemplate("sql/report.sql"),
+        },
+    )
+
+The available converters are ``json``, ``literal_eval``, ``date``, ``datetime``, ``int``, ``float`` and
+``bool``; any other callable that takes a string also works. Templates always render to a string first,
+so ``render_template_as_native_obj`` does not apply to them: the converter decides the type, per value.
+
+A ``FileTemplate`` path is looked up relative to the Dag's folder and then the Dag's
+``template_searchpath``; pass ``searchpath`` to look somewhere else. Any file can be used, whatever its
+suffix, so ``template_ext`` doesn't apply. Unlike a string ending in a ``template_ext`` suffix, which is
+read when the Dag is parsed, a ``FileTemplate`` is read on the worker when the task runs. The serialized Dag
+and the UI show its path, not the file's contents, and editing the file doesn't create a new Dag version.
+
+Templates are only rendered in an operator's ``template_fields``. A template found anywhere else in an
+operator's arguments (directly, or inside a list, dict, tuple or set) raises an error when the Dag is
+parsed, because it would otherwise reach ``execute`` unrendered. A template can't be turned into a string
+before it's rendered either: ``str()`` on one raises ``TypeError``, so an operator that converts its
+argument with ``str()`` in ``__init__`` needs a plain templated string. Templates are not supported in
+``start_trigger_args`` when ``start_from_trigger`` is enabled.
+
+The serialized Dag and the UI show a template by its source (or path) and the converter's name, so a
+change to a converter's code alone doesn't create a new Dag version.
+
+.. note::
+
+    Operator signatures don't list the template types yet, so a type checker such as mypy may report
+    an ``arg-type`` error for ``bash_command=StringTemplate(...)``. The code runs correctly.
+
 .. _concepts:reserved-keywords:
 
 Reserved params keyword

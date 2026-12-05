@@ -49,6 +49,7 @@ def serialize_template_field(template_field: Any, name: str) -> str | dict | lis
        repr), dicts are key-sorted, and (frozen)sets are sorted by element so
        the same input always produces the same string.
     """
+    from airflow.sdk import Template  # noqa: SDK001
 
     def normalize_dict_key(key) -> str:
         """Normalize a dict key to a serialized string type."""
@@ -75,6 +76,10 @@ def serialize_template_field(template_field: Any, name: str) -> str | dict | lis
             # so hash randomization on element types cannot shift cross-process iteration order.
             serialized_set = [serialize_object(e) for e in obj]
             return sorted(serialized_set, key=lambda x: (type(x).__name__, str(x)))
+
+        if isinstance(obj, Template):
+            # A structured description of what will be rendered, stable across parses.
+            return serialize_object(obj.describe())
 
         # Use inspect.getattr_static to bypass any custom __getattr__ / metaclass magic
         if callable(inspect.getattr_static(obj, "serialize", None)):

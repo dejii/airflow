@@ -15,6 +15,7 @@
 # specific language governing permissions and limitations
 # under the License.
 
+from airflow.sdk import converters as converters
 from airflow.sdk.api.datamodels._generated import (
     DagRunState as DagRunState,
     TaskInstanceState as TaskInstanceState,
@@ -118,7 +119,12 @@ from airflow.sdk.definitions.retry_policy import (
 )
 from airflow.sdk.definitions.task_handlers.registry import task_handler as task_handler
 from airflow.sdk.definitions.taskgroup import TaskGroup as TaskGroup
-from airflow.sdk.definitions.template import literal as literal
+from airflow.sdk.definitions.template import (
+    FileTemplate as FileTemplate,
+    StringTemplate as StringTemplate,
+    Template as Template,
+    literal as literal,
+)
 from airflow.sdk.definitions.timetables.assets import (
     AssetAndTimeSchedule,
     AssetOrTimeSchedule,
@@ -187,6 +193,7 @@ __all__ = [
     "ExceptionRetryPolicy",
     "ExternalClearTarget",
     "FanOutMapper",
+    "FileTemplate",
     "FixedKeyMapper",
     "HourWindow",
     "IdentityMapper",
@@ -221,8 +228,10 @@ __all__ = [
     "StartOfQuarterMapper",
     "StartOfWeekMapper",
     "StartOfYearMapper",
+    "StringTemplate",
     "SyncCallback",
     "TaskGroup",
+    "Template",
     "TaskInstanceState",
     "TriggerRule",
     "Variable",
@@ -248,6 +257,7 @@ __all__ = [
     "task_handler",
     "teardown",
     "conf",
+    "converters",
 ]
 
 __version__: str

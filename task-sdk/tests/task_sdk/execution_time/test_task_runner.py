@@ -63,6 +63,9 @@ from airflow.sdk import (
     BaseOperatorLink,
     Connection,
     ExternalClearTarget,
+    FileTemplate,
+    StringTemplate,
+    converters,
     dag as dag_decorator,
     get_current_context,
     task as task_decorator,
@@ -198,6 +201,7 @@ from airflow.sdk.execution_time.task_runner import (
     _register_deserialization_allowed_classes,
     _run_execute_callable,
     _serialize_outlet_events,
+    _serialize_template_field,
     _TaskRunner,
     _xcom_push,
     check_xcom_backend_supports_loops,
@@ -2193,6 +2197,14 @@ def test_basic_templated_dag(mocked_parse, make_ti_context, mock_supervisor_comm
                 "op_kwargs": {"key1": "value1", "key2": 99.0, "key3": {"nested_key": "nested_value"}},
             },
             id="mixed_types",
+        ),
+        pytest.param(
+            {
+                "day": StringTemplate("{{ logical_date.year }}", converter=converters.int),
+                "nested": {"k": [StringTemplate("{{ 1 + 1 }}")]},
+            },
+            {"day": 2024, "nested": {"k": ["2"]}},
+            id="templates_rendered_and_converted",
         ),
         pytest.param(
             {"my_tup": (1, 2), "my_set": {1, 2, 3}},
@@ -8129,4 +8141,13 @@ def test_stats_tags_with_standalone_and_key_value_tags(create_runtime_ti):
         "dag_id": "tagged_dag",
         "task_id": "t",
         "run_type": "manual",
+    }
+
+
+def test_serialize_template_field_shows_unrendered_template():
+    """A Template that was never rendered (e.g. the task failed first) is stored by its description."""
+    value = {"a": StringTemplate("{{ ds }}", converter=converters.date), "b": FileTemplate("q.sql")}
+    assert _serialize_template_field(value, "field") == {
+        "a": {"__template__": "string", "converter": "airflow.sdk.converters.date", "source": "{{ ds }}"},
+        "b": {"__template__": "file", "converter": None, "path": "q.sql", "searchpath": None},
     }

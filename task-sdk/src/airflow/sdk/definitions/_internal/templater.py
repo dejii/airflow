@@ -261,6 +261,12 @@ class Templater:
         if isinstance(value, ObjectStoragePath):
             return self._render_object_storage_path(value, context, jinja_env)
 
+        # Imported here: the template module imports this one.
+        from airflow.sdk.definitions.template import Template
+
+        if isinstance(value, Template):
+            return value.render(context, self._get_template_env_for_template(jinja_env, context))
+
         if not isinstance(value, os.PathLike) and (resolve := getattr(value, "resolve", None)):
             return resolve(context)
 
@@ -279,6 +285,34 @@ class Templater:
         # More complex collections.
         self._render_nested_template_fields(value, context, jinja_env, oids)
         return value
+
+    def _get_template_env_for_template(
+        self, jinja_env: jinja2.Environment, context: Context
+    ) -> jinja2.Environment:
+        """
+        Return the environment to render a :class:`~airflow.sdk.Template` with.
+
+        Templates always render to a string and get other types only from their converter, so
+        they never use a native environment (``render_template_as_native_obj``). A native
+        environment is swapped for the Dag's sandboxed one, or, with no Dag, for a sandboxed
+        environment with the same loader, globals and filters.
+        """
+        if not isinstance(jinja_env, jinja2.nativetypes.NativeEnvironment):
+            return jinja_env
+        dag = context.get("dag")
+        if dag is None and (get_dag := getattr(self, "get_dag", None)):
+            dag = get_dag()
+        if dag is not None and hasattr(dag, "get_template_env"):
+            return dag.get_template_env(force_sandboxed=True)
+        env = SandboxedEnvironment(
+            loader=jinja_env.loader,
+            undefined=jinja_env.undefined,
+            extensions=[type(ext) for ext in jinja_env.extensions.values()],
+            cache_size=0,
+        )
+        env.globals.update(jinja_env.globals)
+        env.filters.update(jinja_env.filters)
+        return env
 
     def _render_object_storage_path(
         self, value: ObjectStoragePath, context: Context, jinja_env: jinja2.Environment

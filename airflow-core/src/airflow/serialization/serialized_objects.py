@@ -57,7 +57,7 @@ from airflow.exceptions import (
 from airflow.models.connection import Connection
 from airflow.models.expandinput import SchedulerMappedArgument, create_expand_input
 from airflow.models.taskinstancekey import TaskInstanceKey
-from airflow.sdk import DAG, Asset, AssetAlias, BaseOperator, XComArg
+from airflow.sdk import DAG, Asset, AssetAlias, BaseOperator, Template, XComArg
 from airflow.sdk.bases.operator import OPERATOR_DEFAULTS  # TODO: Copy this into the scheduler?
 from airflow.sdk.definitions._internal.expandinput import MappedArgument
 from airflow.sdk.definitions._internal.loop import LoopTaskGroup  # noqa: SDK001
@@ -639,6 +639,11 @@ class BaseSerialization:
         elif isinstance(var, MappedArgument):
             data = {"input": encode_expand_input(var._input), "key": var._key}
             return cls._encode(data, type_=DAT.MAPPED_ARGUMENT)
+        elif isinstance(var, Template):
+            # Mapped tasks keep their partial() and expand() arguments here. A Template is stored
+            # for display only, as its description; it goes through the dict branch so that it
+            # is encoded (and decodes back) as a plain dict, never as str() of the object.
+            return cls.serialize(var.describe(), strict=strict)
         else:
             return cls.default_serialization(strict, var)
 
@@ -902,7 +907,9 @@ class _DependencyDetector:
         from airflow.providers.standard.sensors.external_task import ExternalTaskSensor
 
         deps = []
-        if isinstance(task, TriggerDagRunOperator):
+        # A Template target is only known at run time, so it adds no static dependency (a templated
+        # string target still adds one, which the UI can't resolve to a Dag).
+        if isinstance(task, TriggerDagRunOperator) and not isinstance(task.trigger_dag_id, Template):
             deps.append(
                 DagDependency(
                     source=task.dag_id,
@@ -916,6 +923,7 @@ class _DependencyDetector:
             isinstance(task, MappedOperator)
             and issubclass(task.operator_class, TriggerDagRunOperator)
             and "trigger_dag_id" in task.partial_kwargs
+            and not isinstance(task.partial_kwargs["trigger_dag_id"], Template)
         ):
             deps.append(
                 DagDependency(
@@ -926,7 +934,7 @@ class _DependencyDetector:
                     dependency_id=task.task_id,
                 )
             )
-        elif isinstance(task, ExternalTaskSensor):
+        elif isinstance(task, ExternalTaskSensor) and not isinstance(task.external_dag_id, Template):
             deps.append(
                 DagDependency(
                     source=getattr(task, "external_dag_id"),
@@ -940,6 +948,7 @@ class _DependencyDetector:
             isinstance(task, MappedOperator)
             and issubclass(task.operator_class, ExternalTaskSensor)
             and "external_dag_id" in task.partial_kwargs
+            and not isinstance(task.partial_kwargs["external_dag_id"], Template)
         ):
             deps.append(
                 DagDependency(

@@ -105,6 +105,43 @@ def validate_mapping_kwargs(op: type[BaseOperator], func: ValidationSource, valu
     raise TypeError(f"{op.__name__}.{func}() got {error}")
 
 
+def check_mapped_templates(
+    op: type[BaseOperator],
+    func: str,
+    task_id: str,
+    kwargs: Mapping[str, Any],
+    default_args: Mapping[str, Any] | None = None,
+) -> None:
+    """
+    Raise if ``partial()`` or ``expand()`` gets a Template for an argument outside ``template_fields``.
+
+    The operator isn't built until the task runs, so this checks argument names, the only thing
+    known at parse time. Arguments that ``default_args`` would supply are checked too.
+    """
+    from airflow.sdk.definitions.template import find_misplaced_template, misplaced_template_error
+
+    owner = f"{op.__name__}.{func}() for task {task_id!r}"
+    if misplaced := find_misplaced_template(kwargs.items(), op.template_fields):
+        raise misplaced_template_error(
+            owner=owner, name=misplaced[0], template_fields=op.template_fields, kind="argument"
+        )
+    if not default_args:
+        return
+    param_names: set[str] = set()
+    for klass in op.mro():
+        init = klass.__init__  # type: ignore[misc]
+        param_names.update(getattr(init, "_BaseOperatorMeta__param_names", ()))
+    applied = ((k, v) for k, v in default_args.items() if k in param_names and k not in kwargs)
+    if misplaced := find_misplaced_template(applied, op.template_fields):
+        raise misplaced_template_error(
+            owner=owner,
+            name=misplaced[0],
+            template_fields=op.template_fields,
+            kind="argument",
+            from_default_args=True,
+        )
+
+
 def _is_container(obj: Any) -> bool:
     """Test if an object is a container (iterable) but not a string."""
     if isinstance(obj, Proxy):
@@ -198,6 +235,7 @@ class OperatorPartial:
         if not mapped_kwargs:
             raise TypeError("no arguments to expand against")
         validate_mapping_kwargs(self.operator_class, "expand", mapped_kwargs)
+        check_mapped_templates(self.operator_class, "expand", self.kwargs["task_id"], mapped_kwargs)
         prevent_duplicates(self.kwargs, mapped_kwargs, fail_reason="unmappable or already specified")
         # Since the input is already checked at parse time, we can set strict
         # to False to skip the checks on execution.
@@ -210,6 +248,8 @@ class OperatorPartial:
             for item in kwargs:
                 if not isinstance(item, (XComArg, Mapping)):
                     raise TypeError(f"expected XComArg or list[dict], not {type(kwargs).__name__}")
+                if isinstance(item, Mapping):
+                    check_mapped_templates(self.operator_class, "expand_kwargs", self.kwargs["task_id"], item)
         elif not isinstance(kwargs, XComArg):
             raise TypeError(f"expected XComArg or list[dict], not {type(kwargs).__name__}")
         return self._expand(ListOfDictsExpandInput(kwargs), strict=strict)

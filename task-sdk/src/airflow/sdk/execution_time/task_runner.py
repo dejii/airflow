@@ -1403,6 +1403,7 @@ def _serialize_template_field(
     """
     from airflow.sdk._shared.module_loading import qualname
     from airflow.sdk._shared.secrets_masker import redact
+    from airflow.sdk.definitions.template import Template
 
     def normalize_dict_key(key) -> str:
         """Normalize a dict key to a serialized string type."""
@@ -1429,6 +1430,10 @@ def _serialize_template_field(
             # so hash randomization on element types cannot shift cross-process iteration order.
             serialized_set = [serialize_object(e) for e in obj]
             return sorted(serialized_set, key=lambda x: (type(x).__name__, str(x)))
+
+        if isinstance(obj, Template):
+            # A structured description of what will be rendered, stable across parses.
+            return serialize_object(obj.describe())
 
         # Use inspect.getattr_static to bypass any custom __getattr__ / metaclass magic
         if callable(inspect.getattr_static(obj, "serialize", None)):

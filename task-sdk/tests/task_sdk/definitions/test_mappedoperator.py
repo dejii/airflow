@@ -401,6 +401,32 @@ def test_mapped_render_nested_template_fields(create_runtime_ti, mock_supervisor
 @pytest.mark.parametrize(
     ("map_index", "expected"),
     [
+        pytest.param(0, "echo t", id="string-template"),
+        pytest.param(1, 7, id="converted"),
+        pytest.param(2, "{{ ti.task_id }}", id="plain-string"),
+    ],
+)
+def test_mapped_render_templates_per_map_index(map_index, expected, create_runtime_ti, mock_supervisor_comms):
+    from airflow.sdk import StringTemplate, converters, literal
+
+    with DAG("test_dag"):
+        mapped = MockOperator.partial(task_id="t", arg2=StringTemplate("{{ ti.task_id }}")).expand(
+            arg1=[
+                StringTemplate("echo {{ ti.task_id }}"),
+                StringTemplate("{{ 3 + 4 }}", converter=converters.int),
+                literal("{{ ti.task_id }}"),
+            ]
+        )
+
+    ti = create_runtime_ti(task=mapped, map_index=map_index)
+    ti.task.render_template_fields(context=ti.get_template_context())
+    assert ti.task.arg1 == expected
+    assert ti.task.arg2 == "t"
+
+
+@pytest.mark.parametrize(
+    ("map_index", "expected"),
+    [
         pytest.param(0, "2024-12-01", id="0"),
         pytest.param(1, 2, id="1"),
     ],

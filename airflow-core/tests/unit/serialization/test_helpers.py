@@ -704,3 +704,25 @@ def test_serialize_template_field_masks_nested_sensitive_keys_on_truncation(monk
     assert "Truncated. You can change this behaviour" in result
     assert nested_value not in result
     assert "***" in result
+
+
+def test_serialize_template_field_template_uses_description():
+    from airflow.sdk import FileTemplate, StringTemplate, converters
+
+    value = {
+        "a": StringTemplate("{{ ds }}", converter=converters.date),
+        "b": [FileTemplate("q.sql", searchpath=["/sql"], converter=lambda s: s)],
+    }
+    result = serialize_template_field(value, "op_kwargs")
+    assert result == {
+        "a": {"__template__": "string", "converter": "airflow.sdk.converters.date", "source": "{{ ds }}"},
+        "b": [
+            {
+                "__template__": "file",
+                "converter": f"{__name__}.test_serialize_template_field_template_uses_description.<locals>.<lambda>",
+                "path": "q.sql",
+                "searchpath": ["/sql"],
+            }
+        ],
+    }
+    assert "0x" not in json.dumps(result)

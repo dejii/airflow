@@ -148,6 +148,14 @@ Tasks & Operators
 
 .. autoapifunction:: airflow.sdk.literal
 
+.. autoapiclass:: airflow.sdk.Template
+
+.. autoapiclass:: airflow.sdk.StringTemplate
+
+.. autoapiclass:: airflow.sdk.FileTemplate
+
+.. autoapimodule:: airflow.sdk.converters
+
 .. autoapiclass:: airflow.sdk.Param
 
 .. autoclass:: airflow.sdk.ParamsDict

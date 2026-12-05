@@ -62,6 +62,7 @@ __all__ = [
     "ExceptionRetryPolicy",
     "ExternalClearTarget",
     "FanOutMapper",
+    "FileTemplate",
     "FixedKeyMapper",
     "HourWindow",
     "IdentityMapper",
@@ -97,7 +98,9 @@ __all__ = [
     "StartOfQuarterMapper",
     "StartOfWeekMapper",
     "StartOfYearMapper",
+    "StringTemplate",
     "TaskGroup",
+    "Template",
     "TaskInstance",
     "TaskInstanceState",
     "TriggerRule",
@@ -112,6 +115,7 @@ __all__ = [
     "chain",
     "chain_linear",
     "conf",
+    "converters",
     "cross_downstream",
     "dag",
     "deadline_reference",
@@ -131,7 +135,7 @@ __all__ = [
 __version__ = "1.5.0"
 
 if TYPE_CHECKING:
-    from airflow.sdk import lineage
+    from airflow.sdk import converters, lineage
     from airflow.sdk.api.datamodels._generated import DagRunState, TaskInstanceState, TriggerRule, WeightRule
     from airflow.sdk.bases.branch import BaseBranchOperator, BranchMixIn
     from airflow.sdk.bases.hook import BaseHook
@@ -223,7 +227,7 @@ if TYPE_CHECKING:
     )
     from airflow.sdk.definitions.task_handlers.registry import task_handler
     from airflow.sdk.definitions.taskgroup import TaskGroup
-    from airflow.sdk.definitions.template import literal
+    from airflow.sdk.definitions.template import FileTemplate, StringTemplate, Template, literal
     from airflow.sdk.definitions.timetables.assets import (
         AssetAndTimeSchedule,
         AssetOrTimeSchedule,
@@ -296,6 +300,7 @@ __lazy_imports: dict[str, tuple[str, str]] = {
     "ExceptionRetryPolicy": (".definitions.retry_policy", "ExceptionRetryPolicy"),
     "ExternalClearTarget": (".definitions.external_clear", "ExternalClearTarget"),
     "FanOutMapper": (".definitions.partition_mappers.temporal", "FanOutMapper"),
+    "FileTemplate": (".definitions.template", "FileTemplate"),
     "FixedKeyMapper": (".definitions.partition_mappers.fixed_key", "FixedKeyMapper"),
     "HourWindow": (".definitions.partition_mappers.window", "HourWindow"),
     "IdentityMapper": (".definitions.partition_mappers.identity", "IdentityMapper"),
@@ -331,7 +336,9 @@ __lazy_imports: dict[str, tuple[str, str]] = {
     "StartOfQuarterMapper": (".definitions.partition_mappers.temporal", "StartOfQuarterMapper"),
     "StartOfWeekMapper": (".definitions.partition_mappers.temporal", "StartOfWeekMapper"),
     "StartOfYearMapper": (".definitions.partition_mappers.temporal", "StartOfYearMapper"),
+    "StringTemplate": (".definitions.template", "StringTemplate"),
     "TaskGroup": (".definitions.taskgroup", "TaskGroup"),
+    "Template": (".definitions.template", "Template"),
     "TaskInstance": (".types", "TaskInstance"),
     "TaskInstanceState": (".api.datamodels._generated", "TaskInstanceState"),
     "TriggerRule": (".api.datamodels._generated", "TriggerRule"),
@@ -346,6 +353,7 @@ __lazy_imports: dict[str, tuple[str, str]] = {
     "chain": (".bases.operator", "chain"),
     "chain_linear": (".bases.operator", "chain_linear"),
     "conf": (".configuration", "conf"),
+    "converters": (".converters", ""),
     "cross_downstream": (".bases.operator", "cross_downstream"),
     "dag": (".definitions.dag", "dag"),
     "deadline_reference": (".definitions.deadline", "deadline_reference"),
